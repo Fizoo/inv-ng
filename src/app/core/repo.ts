@@ -1,4 +1,4 @@
-import { EventMeta, Item, Member, Op, PrevSnap, Unsub } from './models';
+import { EventMeta, Item, ItemMeta, Member, Op, PrevSnap, Unsub } from './models';
 
 /**
  * Сховище даних. Дві реалізації:
@@ -26,4 +26,13 @@ export abstract class Repo {
   abstract deleteItem(id: number): Promise<void>;
   /** Підключення минулого переобліку: знімок його залишків (null прибирає) */
   abstract setPrev(eventId: string, prev: PrevSnap | null): Promise<void>;
+  /** Закрити подію для гостей або відкрити знову */
+  abstract setClosed(eventId: string, closed: boolean): Promise<void>;
+  /** Густина й тара позицій (малі документи, вантажаться всі разом) */
+  abstract watchItemMeta(cb: (m: ItemMeta[]) => void, err: (e: unknown) => void): Unsub;
+  abstract saveItemMeta(m: ItemMeta): Promise<void>;
+  /** Фото (data URL, уже стиснуте): окремо від метаданих, щоб не вантажити їх усі одразу */
+  abstract getPhoto(key: string): Promise<string | null>;
+  abstract savePhoto(key: string, dataUrl: string): Promise<void>;
+  abstract deletePhoto(key: string): Promise<void>;
 }

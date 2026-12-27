@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
-import { InventoryStore } from '../core/inventory.store';
+
 import { fTime, isoDate, tsFrom } from '../core/util';
 import { IconComponent } from './icon';
 import { FdPipe } from './pipes';
+import { InventoryStore } from '../core/inventory.store';
+import { Repo } from '../core/repo';
 
 @Component({
   selector: 'app-new-event-screen',
@@ -38,12 +40,21 @@ import { FdPipe } from './pipes';
           </select>
         </div>
       }
+      @if (repo.mode === 'firebase' && store.events().length) {
+        <h3 class="sec">Гості</h3>
+        <button class="opt" [class.on]="closeOld()" (click)="closeOld.set(!closeOld())">
+          <span class="dot">@if (closeOld()) { <app-icon n="check" [s]="14" [w]="3" /> }</span>
+          <span class="evt"><b>Закрити попередні події для гостей</b><small>Гості старих подій не зможуть у них писати. Нове посилання отримаєте після створення</small></span>
+        </button>
+      }
       <button class="primary" (click)="create()">Створити</button>
     </div>
   `,
 })
 export class NewEventScreenComponent {
   protected readonly store = inject(InventoryStore);
+  protected readonly repo = inject(Repo);
+  protected readonly closeOld = signal(true);
   readonly back = output<void>();
   readonly created = output<void>();
   private readonly now = Date.now();
@@ -55,7 +66,7 @@ export class NewEventScreenComponent {
 
   protected val(e: Event) { return (e.target as HTMLInputElement).value; }
   protected async create() {
-    await this.store.createEvent(this.name(), tsFrom(this.date(), this.time()), this.mode() === 'prev' ? this.prevId() : null);
+    await this.store.createEvent(this.name(), tsFrom(this.date(), this.time()), this.mode() === 'prev' ? this.prevId() : null, false, this.closeOld());
     this.created.emit();
   }
 }

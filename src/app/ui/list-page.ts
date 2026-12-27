@@ -8,13 +8,14 @@ import { norm } from '../core/util';
 import { IconComponent } from './icon';
 import { CommitEvent, ItemRowComponent } from './item-row';
 import { PeersComponent } from './peers';
+import { EventPillComponent } from './event-pill';
 
 type Filter = string; // 'all' | 'unch' | ключ категорії
 
 @Component({
   selector: 'app-list-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent, ItemRowComponent, PeersComponent],
+  imports: [IconComponent, ItemRowComponent, PeersComponent, EventPillComponent],
   host: { class: 'page' },
   template: `
     <header class="top">
@@ -25,6 +26,7 @@ type Filter = string; // 'all' | 'unch' | ключ категорії
         <app-icon n="help" [s]="20" />
       </button>
     </header>
+    <app-event-pill />
     <div class="searchwrap">
       <div class="srow">
         <div class="search">

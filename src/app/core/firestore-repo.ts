@@ -1,12 +1,12 @@
 import { Injectable, inject } from '@angular/core';
 import {
-  collection, deleteDoc, deleteField, doc, getDocs, initializeFirestore, onSnapshot, persistentLocalCache,
+  collection, deleteDoc, deleteField, doc, getDoc, getDocs, initializeFirestore, onSnapshot, persistentLocalCache,
   persistentMultipleTabManager, setDoc, writeBatch, Firestore,
 } from 'firebase/firestore';
 import { AuthService } from './auth.service';
 import { fbApp } from './firebase';
 import { validOp } from './local-repo';
-import { EventMeta, Item, Member, Op, PrevSnap, Unsub } from './models';
+import { EventMeta, Item, ItemMeta, Member, Op, PrevSnap, TarePreset, Unsub } from './models';
 import { Repo } from './repo';
 
 /**
@@ -15,6 +15,9 @@ import { Repo } from './repo';
  *   events/{eventId}/members/{uid} { name, color, role: "owner"|"guest", joinedAt, lastSeen, code? }
  *   events/{eventId}/ops/{opId}    { itemId, type, qty, ts, by, pg? }   pg: група операцій одного преміксу
  *   items/{itemId}                 { name, unit, ts }   додані вручну позиції (читають усі, пише власник)
+ *   itemMeta/{itemId}              { density?, tare: [{id,label,g,ph?}], tareId?, ph? }   густина й тара позиції
+ *   itemPhotos/{key}               { d: "data:image/jpeg;base64,…" }   фото позиції (key = itemId) і тари (itemId_tareId)
+ * Подія може мати closed: true (закрита для гостей).
  * Подія може мати prev: { id, name, ts, bal } знімок залишків минулого переобліку.
  * Операції лише додаються й видаляються, залишок рахується з них. Тому кілька телефонів
  * пишуть одночасно й не перезаписують одне одного. Кеш працює офлайн.
@@ -30,7 +33,7 @@ export class FirestoreRepo extends Repo {
   private membersCol = (id: string) => collection(this.db, 'events', id, 'members');
 
   private parseEvent(id: string, x: Record<string, any>): EventMeta {
-    return { id, name: String(x['name'] ?? 'Подія'), ts: Number(x['ts']) || 0, opening: (x['opening'] ?? {}) as Record<string, number>, joinCode: x['joinCode'], prev: this.parsePrev(x['prev']) };
+    return { id, name: String(x['name'] ?? 'Подія'), ts: Number(x['ts']) || 0, opening: (x['opening'] ?? {}) as Record<string, number>, joinCode: x['joinCode'], prev: this.parsePrev(x['prev']), closed: x['closed'] === true };
   }
 
   private parsePrev(p: any): PrevSnap | undefined {
@@ -161,5 +164,36 @@ export class FirestoreRepo extends Repo {
   async setPrev(eventId: string, prev: PrevSnap | null) {
     await setDoc(doc(this.db, 'events', eventId), { prev: prev ?? deleteField() }, { merge: true });
   }
+  async setClosed(eventId: string, closed: boolean) { await setDoc(doc(this.db, 'events', eventId), { closed }, { merge: true }); }
+
+  watchItemMeta(cb: (m: ItemMeta[]) => void, err: (e: unknown) => void): Unsub {
+    return onSnapshot(collection(this.db, 'itemMeta'), (snap) => {
+      const list: ItemMeta[] = [];
+      snap.docs.forEach((d) => {
+        const x = d.data();
+        const id = Number(d.id);
+        if (!Number.isFinite(id)) return;
+        const tare: TarePreset[] = Array.isArray(x['tare'])
+          ? x['tare'].filter((t: any) => t && typeof t.id === 'string' && Number.isFinite(t.g)).map((t: any) => ({ id: t.id, label: String(t.label ?? ''), g: Number(t.g), ph: t.ph === true }))
+          : [];
+        list.push({ id, tare, density: Number.isFinite(x['density']) ? Number(x['density']) : undefined, tareId: typeof x['tareId'] === 'string' ? x['tareId'] : undefined, ph: x['ph'] === true });
+      });
+      cb(list);
+    }, err);
+  }
+  async saveItemMeta(m: ItemMeta) {
+    const data: Record<string, unknown> = { tare: m.tare.map((t) => ({ id: t.id, label: t.label, g: t.g, ph: t.ph === true })), ph: m.ph === true };
+    data['density'] = m.density ?? deleteField();
+    data['tareId'] = m.tareId ?? deleteField();
+    await setDoc(doc(this.db, 'itemMeta', String(m.id)), data, { merge: true });
+  }
+  async getPhoto(key: string) {
+    const d = await getDoc(doc(this.db, 'itemPhotos', key));
+    const v = d.exists() ? d.data()['d'] : null;
+    return typeof v === 'string' ? v : null;
+  }
+  async savePhoto(key: string, dataUrl: string) { await setDoc(doc(this.db, 'itemPhotos', key), { d: dataUrl }); }
+  async deletePhoto(key: string) { await deleteDoc(doc(this.db, 'itemPhotos', key)); }
+
   async setJoinCode(eventId: string, code: string) { await setDoc(doc(this.db, 'events', eventId), { joinCode: code }, { merge: true }); }
 }

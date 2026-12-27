@@ -5,6 +5,7 @@ import { AuthService } from './auth.service';
 import { computeStats } from './calc';
 import { OWNER_COLOR, newCode, pickColor } from './colors';
 import { Catalog } from './catalog';
+import { ItemMetaService } from './item-meta';
 import { PREMIX_BY_ID, partQty, premixParts } from './premix';
 import { validOp } from './local-repo';
 import { EventMeta, Item, Member, Op, OpType, PrevSnap, Unsub } from './models';
@@ -48,13 +49,19 @@ export const InventoryStore = signalStore(
       return p ? new Map(Object.entries(p.bal).map(([k, v]) => [Number(k), Number(v) || 0])) : null;
     });
     const movedCount = computed(() => { let n = 0; const st = stats(); for (const it of catalog.items()) if (st.get(it.id)?.n) n++; return n; });
+    /** Остання подія за датою. Для неї власник і запрошує гостей. */
+    const latestEvent = computed(() => { const l = events(); return l.length ? l[l.length - 1] : undefined; });
+    const isLatest = computed(() => !!activeEvent() && activeEvent()?.id === latestEvent()?.id);
+    const isClosed = computed(() => activeEvent()?.closed === true);
+    /** Гість у закритій події може лише дивитися */
+    const readOnly = computed(() => auth.isGuest() && isClosed());
     const memberMap = computed(() => new Map(members().map((m) => [m.uid, m])));
     /** Показуємо кольорові точки лише коли в події більше однієї людини */
     const multi = computed(() => members().length > 1);
     const sortedMembers = computed(() => [...members()].sort((a, b) => a.joinedAt - b.joinedAt));
-    return { activeEvent, stats, premixOfGroup, prev, prevBal, movedCount, memberMap, multi, sortedMembers, isGuest: auth.isGuest, myUid: auth.uid };
+    return { activeEvent, latestEvent, isLatest, isClosed, readOnly, stats, premixOfGroup, prev, prevBal, movedCount, memberMap, multi, sortedMembers, isGuest: auth.isGuest, myUid: auth.uid };
   }),
-  withMethods((store, repo = inject(Repo), toast = inject(ToastService), auth = inject(AuthService), catalog = inject(Catalog)) => {
+  withMethods((store, repo = inject(Repo), toast = inject(ToastService), auth = inject(AuthService), catalog = inject(Catalog), meta = inject(ItemMetaService)) => {
     let unEvents: Unsub | null = null;
     let unOps: Unsub | null = null;
     let unMembers: Unsub | null = null;
@@ -92,11 +99,16 @@ export const InventoryStore = signalStore(
       unMembers = repo.watchMembers(id, (members) => { patchState(store, { members }); ensureSelf(id, members); }, () => undefined);
     };
 
-    const select = (id: string) => {
+    /** Внутрішній вибір події (автоматичний). Не вважається вибором користувача. */
+    const choose = (id: string) => {
       writeActive(id);
       patchState(store, { activeId: id });
       watchActive(id);
     };
+    /** Подія, яку користувач вибрав сам цього разу: автоматика її не чіпає */
+    let picked = '';
+    const select = (id: string) => { picked = id; choose(id); };
+    const latestOpen = (list: EventMeta[]) => [...list].reverse().find((e) => !e.closed);
 
     const heartbeat = () => {
       patchState(store, { now: Date.now() });
@@ -114,7 +126,7 @@ export const InventoryStore = signalStore(
       return { id: src.id, name: src.name, ts: src.ts, bal };
     };
 
-    const createEvent = async (name: string, ts: number, fromPrevId: string | null, silent = false) => {
+    const createEvent = async (name: string, ts: number, fromPrevId: string | null, silent = false, closeOthers = false) => {
       const opening: Record<string, number> = {};
       const events = store.events();
       // Нова подія за замовчуванням порівнюється з останньою попередньою. Змінити можна в «Івентах» чи «Таблиці».
@@ -129,6 +141,8 @@ export const InventoryStore = signalStore(
       const e: EventMeta = { id: uid(), name: name.trim() || `Подія #${events.length + 1}`, ts, opening, joinCode: newCode() };
       if (prevSnap) e.prev = prevSnap;
       repo.saveEvent(e).catch(fail('Не вдалося створити подію'));
+      // Попередні події закриваємо для гостей, щоб ніхто не писав у стару за старим посиланням
+      if (closeOthers) for (const o of events) if (!o.closed) repo.setClosed(o.id, true).catch(() => undefined);
       select(e.id);
       if (!silent) toast.show(`Створено «${e.name}»`);
     };
@@ -158,6 +172,8 @@ export const InventoryStore = signalStore(
         unEvents?.();
         clearInterval(beat);
         catalog.start();
+        meta.start();
+        picked = '';
         patchState(store, { loading: true, error: '' });
         unEvents = repo.watchEvents(
           (events, fromServer) => {
@@ -167,7 +183,12 @@ export const InventoryStore = signalStore(
               if (fromServer && !auth.isGuest()) createEvent('Подія #1', Date.now(), null, true);
               return;
             }
-            if (!events.some((e) => e.id === store.activeId())) select(events[events.length - 1].id);
+            // Яку подію показати. Гість за замовчуванням потрапляє в останню відкриту, а не в стару.
+            const act = events.find((e) => e.id === store.activeId());
+            let target = act;
+            if (!act) target = (auth.isGuest() ? latestOpen(events) : undefined) ?? events[events.length - 1];
+            else if (auth.isGuest() && act.closed && picked !== act.id) target = latestOpen(events) ?? act;
+            if (target && target.id !== store.activeId()) choose(target.id);
             else if (!unOps) watchActive(store.activeId());
           },
           (e) => { patchState(store, { loading: false, error: 'Немає доступу до бази' }); fail('Не вдалося завантажити події')(e); },
@@ -177,6 +198,7 @@ export const InventoryStore = signalStore(
       },
       stop() {
         catalog.stop();
+        meta.stop();
         unEvents?.(); unOps?.(); unMembers?.();
         unEvents = unOps = unMembers = null;
         clearInterval(beat);
@@ -184,6 +206,13 @@ export const InventoryStore = signalStore(
       },
       select,
       createEvent,
+
+      /** Закрити подію для гостей або відкрити знову. Лише власник. */
+      async setClosed(id: string, closed: boolean) {
+        if (auth.isGuest()) return;
+        try { await repo.setClosed(id, closed); toast.show(closed ? 'Подію закрито для гостей' : 'Подію знову відкрито'); }
+        catch (e) { fail('Не вдалося змінити стан події')(e); }
+      },
 
       /** Підключити минулий переоблік до активної події (prevId порожній: відключити) */
       async setPrev(prevId: string) {
@@ -205,6 +234,7 @@ export const InventoryStore = signalStore(
       commit(item: Item, type: OpType, qty: number) {
         const evId = store.activeId();
         if (!evId) return;
+        if (store.readOnly()) { toast.show('Подію закрито власником. Попросіть нове посилання', 'warn'); return; }
         if (item.id < 0) { commitPremix(evId, item, type, qty); return; }
         const before = store.stats().get(item.id)?.bal ?? 0;
         const op: Op = { id: uid(), itemId: item.id, type, qty, ts: Date.now(), by: auth.uid() || undefined };
@@ -237,7 +267,8 @@ export const InventoryStore = signalStore(
         let code = ev.joinCode;
         if (!code) { code = newCode(); await repo.setJoinCode(ev.id, code); }
         const base = environment.publicUrl || `${location.origin}${location.pathname}`;
-        return `${base}${base.includes('?') ? '&' : '?'}join=${ev.id}.${code}`;
+        // Назва й дата в посиланні лише для показу гостю («ви приєднуєтесь до…»), доступ дає код
+        return `${base}${base.includes('?') ? '&' : '?'}join=${ev.id}.${code}&n=${encodeURIComponent(ev.name)}&d=${ev.ts}`;
       },
       /** Нове посилання робить старе недійсним для нових гостей */
       async renewInvite() {
