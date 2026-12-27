@@ -1,10 +1,12 @@
 import { Injectable } from '@angular/core';
-import { EventMeta, Item, Member, Op, PrevSnap, Unsub } from './models';
+import { EventMeta, Item, ItemMeta, Member, Op, PrevSnap, Unsub } from './models';
 import { Repo } from './repo';
 
 const EV = 'inv2:events';
 const OPS = (id: string) => `inv2:ops:${id}`;
 const ITEMS_KEY = 'inv2:items';
+const META_KEY = 'inv2:imeta';
+const PHOTO = (k: string) => `inv2:photo:${k}`;
 
 export const validOp = (o: any): o is Op =>
   !!o && typeof o.id === 'string' && Number.isFinite(o.itemId) && (o.type === 'add' || o.type === 'sub') &&
@@ -82,6 +84,28 @@ export class LocalRepo extends Repo {
       return prev ? { ...rest, prev } : rest;
     });
     this.wr(EV, list);
+  }
+
+  async setClosed(eventId: string, closed: boolean) {
+    this.wr(EV, this.events().map((e) => (e.id === eventId ? { ...e, closed } : e)));
+  }
+
+  private metas() { return this.rd<Record<string, ItemMeta>>(META_KEY, {}); }
+  watchItemMeta(cb: (m: ItemMeta[]) => void): Unsub {
+    const f = () => cb(Object.values(this.metas()));
+    this.listeners.add(f);
+    queueMicrotask(f);
+    return () => this.listeners.delete(f);
+  }
+  async saveItemMeta(m: ItemMeta) { this.wr(META_KEY, { ...this.metas(), [m.id]: m }); }
+  async getPhoto(key: string) { return this.rd<string | null>(PHOTO(key), null); }
+  async savePhoto(key: string, dataUrl: string) {
+    try { localStorage.setItem(PHOTO(key), JSON.stringify(dataUrl)); } catch { throw new Error('Немає місця для фото в браузері'); }
+    this.mem[PHOTO(key)] = JSON.stringify(dataUrl);
+  }
+  async deletePhoto(key: string) {
+    try { localStorage.removeItem(PHOTO(key)); } catch { /* ignore */ }
+    delete this.mem[PHOTO(key)];
   }
 
   // Гостей у локальному режимі немає

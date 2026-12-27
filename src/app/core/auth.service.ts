@@ -8,15 +8,26 @@ import { fbApp, firebaseConfigured } from './firebase';
  * guest-none — анонімний гість, але ще без жодної події
  */
 export type AuthState = 'loading' | 'out' | 'in' | 'guest-none';
-export interface JoinParam { eventId: string; code: string }
+/** name і ts лише для показу гостю: яка саме подія, щоб не потрапити не в ту */
+export interface JoinParam { eventId: string; code: string; name?: string; ts?: number }
+
+/** Вхід за логіном: «oleg» перетворюється на «oleg@inv.local». Повний email теж підходить.
+ *  У Firebase Authentication користувача створюють саме з такою адресою. */
+export const LOGIN_DOMAIN = 'inv.local';
+export const loginToEmail = (login: string) => {
+  const l = login.trim();
+  return l.includes('@') ? l : `${l.toLowerCase()}@${LOGIN_DOMAIN}`;
+};
 
 const JOINED_KEY = 'inv2:joined';
 const readJoined = (): string[] => { try { return JSON.parse(localStorage.getItem(JOINED_KEY) ?? '[]'); } catch { return []; } };
 
 function readJoinParam(): JoinParam | null {
-  const v = new URLSearchParams(location.search).get('join');
-  const [eventId, code] = (v ?? '').split('.');
-  return eventId && code ? { eventId, code } : null;
+  const q = new URLSearchParams(location.search);
+  const [eventId, code] = (q.get('join') ?? '').split('.');
+  if (!eventId || !code) return null;
+  const ts = Number(q.get('d'));
+  return { eventId, code, name: q.get('n')?.slice(0, 60) || undefined, ts: Number.isFinite(ts) && ts > 0 ? ts : undefined };
 }
 
 @Injectable({ providedIn: 'root' })
@@ -52,17 +63,25 @@ export class AuthService {
     else this.state.set(this.joined().length ? 'in' : 'guest-none');
   }
 
-  async signIn(email: string, password: string) {
+  /** Повертає true, якщо вхід вдався. Помилка лежить у error() українською. */
+  async signIn(login: string, password: string): Promise<boolean> {
     this.error.set('');
+    if (!login.trim() || !password) { this.error.set('Введіть логін і пароль'); return false; }
     try {
-      await signInWithEmailAndPassword(getAuth(fbApp()), email.trim(), password);
+      await signInWithEmailAndPassword(getAuth(fbApp()), loginToEmail(login), password);
+      return true;
     } catch (e: any) {
       const c = String(e?.code ?? '');
       this.error.set(
-        c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')
-          ? 'Невірний email або пароль'
-          : c.includes('network') ? 'Немає інтернету' : 'Не вдалося увійти. Спробуйте ще раз',
+        c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found') || c.includes('invalid-email')
+          ? 'Невірний логін або пароль'
+          : c.includes('too-many') ? 'Забагато спроб. Зачекайте кілька хвилин і спробуйте знову'
+          : c.includes('network') ? 'Немає інтернету'
+          : c.includes('user-disabled') ? 'Цей акаунт вимкнено'
+          : c.includes('operation-not-allowed') ? 'Вхід за паролем вимкнено у Firebase (Authentication → Sign-in method)'
+          : 'Не вдалося увійти. Спробуйте ще раз',
       );
+      return false;
     }
   }
 
