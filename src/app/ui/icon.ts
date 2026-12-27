@@ -18,6 +18,7 @@ const P: Record<string, string> = {
   glass: 'M3 4h18l-9 10zM12 14v7M8 21h8',
   sheet: 'M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6',
   out: 'M9 21H5V3h4M16 17l5-5-5-5M21 12H9',
+  help: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5M12 17.5h.01',
 };
 
 @Component({
