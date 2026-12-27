@@ -8,7 +8,8 @@ import { parseQty, round3 } from '../core/util';
 import { categoryDefaultQty } from '../core/defaults';
 import { IconComponent } from './icon';
 import { FdPipe, FtPipe, NumPipe } from './pipes';
-import { WeighPanelComponent } from './weigh-panel';
+import { TareSettingsComponent } from './tare-settings';
+import { WeighAddComponent } from './weigh-add';
 
 const QUICK: Record<string, string[]> = {
   'л': ['0,15', '0,7', '0,75', '1'],
@@ -20,11 +21,11 @@ const QUICK: Record<string, string[]> = {
 @Component({
   selector: 'app-detail-screen',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent, NumPipe, FdPipe, FtPipe, WeighPanelComponent],
+  imports: [IconComponent, NumPipe, FdPipe, FtPipe, WeighAddComponent, TareSettingsComponent],
   host: { class: 'screen' },
   styles: `
     .bgwrap { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-    .bgph { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(8px) saturate(1.3) brightness(1.1); opacity: 1; }
+    .bgph { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(2px) saturate(1.3) brightness(1.1); opacity: 1; }
     .bgshade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4, 5, 13, 0) 0%, rgba(4, 5, 13, .35) 45%, rgba(4, 5, 13, .85) 100%); }
     .gearon { color: var(--blue); box-shadow: 0 0 12px rgba(124, 108, 255, .45); }
     .cfgcard { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
@@ -33,11 +34,10 @@ const QUICK: Record<string, string[]> = {
     .cfgrow.col { flex-direction: column; align-items: stretch; }
     .cfgbtns { display: flex; gap: 8px; align-items: center; }
     .cin { flex: 1; min-width: 0; height: 40px; border-radius: 12px; padding: 0 12px; font-size: 16px; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); color: inherit; }
-    .mini { height: 36px; padding: 0 12px ; border-radius: 12px; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: var(--card); white-space: nowrap; }
+    .mini { height: 36px; padding: 0 12px; border-radius: 12px; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: var(--card); white-space: nowrap; }
     .mini.red { color: var(--red); }
     :host ::ng-deep .quick .prevq { border-color: var(--green); color: var(--green); background: rgba(53, 227, 164, .08); }
     .withph :is(.card, .seg, .qty) { background-color: rgba(10, 16, 34, .5); backdrop-filter: blur(6px); }
-    .withph ::ng-deep .wp { background: rgba(10, 16, 34, .5); backdrop-filter: blur(6px); }
   `,
   template: `
     @if (bg(); as src) { <div class="bgwrap"><div class="bgph" [style.background-image]="'url(' + src + ')'"></div><div class="bgshade"></div></div> }
@@ -78,7 +78,7 @@ const QUICK: Record<string, string[]> = {
                 {{ meta.hasOwnDefQty(item().id) ? 'Зараз своя. Очистіть поле й збережіть, щоб повернути типову' + (typicalTxt() ? ' (' + typicalTxt() + ' ' + item().unit + ')' : '') + '.' : (typicalTxt() ? 'Зараз типова для категорії: ' + typicalTxt() + ' ' + item().unit + '.' : 'Зараз не задана: у списку треба вводити число.') }}</small>
             </div>
           }
-          <small>Тара й густина налаштовуються в блоці «Залишок у відкритій пляшці за вагою» нижче.</small>
+          @if (weighable()) { <app-tare-settings [item]="item()" /> }
         </div>
       }
       @if (store.prev(); as p) {
@@ -97,7 +97,6 @@ const QUICK: Record<string, string[]> = {
           @for (m of c.missing; track m) { <div class="miss"><span>Немає в списку: {{ m }}</span></div> }
         </div>
       }
-      @if (weighable()) { <app-weigh-panel [item]="item()" (add)="addWeighed($event)" /> }
       <h3 class="sec">Додати / Списати</h3>
       <div class="qty" [class.bad]="bad()">
         <input id="detail-qty" autofocus inputmode="decimal" autocomplete="off" placeholder="Кількість" aria-label="Кількість"
@@ -113,6 +112,7 @@ const QUICK: Record<string, string[]> = {
         <button class="btn add" (click)="go('add')"><app-icon n="plus" [w]="2.4" /> Додати</button>
         <button class="btn sub" (click)="go('sub')"><app-icon n="minus" [w]="2.4" /> Списати</button>
       </div>
+      @if (weighable()) { <app-weigh-add [item]="item()" (add)="addWeighed($event)" /> }
       <h3 class="sec"><app-icon n="clock" [s]="18" /> Історія операцій</h3>
       <div class="seg">
         @for (t of tabs; track t.k) { <button [class.on]="f() === t.k" (click)="f.set(t.k)">{{ t.l }}</button> }

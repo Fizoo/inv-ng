@@ -32,6 +32,8 @@ export class ItemMetaService {
   stop() { this.un?.(); this.un = null; this.map.set(new Map()); this.photos.set(new Map()); this.loading.clear(); }
 
   meta(id: number): ItemMeta { return this.map().get(id) ?? { id, tare: [] }; }
+  /** Типова густина (без власного значення) */
+  typicalDensity(item: Item): number { return defaultDensity(item); }
   density(item: Item): number { return this.meta(item.id).density ?? defaultDensity(item); }
   /** Порція за замовчуванням: своя або типова за категорією; null, якщо не задана */
   defQty(item: Item): number | null { return this.meta(item.id).defQty ?? categoryDefaultQty(item) ?? null; }
