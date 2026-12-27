@@ -15,7 +15,7 @@ import { Repo } from './repo';
  *   events/{eventId}/members/{uid} { name, color, role: "owner"|"guest", joinedAt, lastSeen, code? }
  *   events/{eventId}/ops/{opId}    { itemId, type, qty, ts, by, pg? }   pg: група операцій одного преміксу
  *   items/{itemId}                 { name, unit, ts }   додані вручну позиції (читають усі, пише власник)
- *   itemMeta/{itemId}              { density?, tare: [{id,label,g,ph?}], tareId?, ph? }   густина й тара позиції
+ *   itemMeta/{itemId}              { density?, tare: [{id,label,g,ph?}], tareId?, ph?, defQty? }   густина, тара і порція за замовчуванням
  *   itemPhotos/{key}               { d: "data:image/jpeg;base64,…" }   фото позиції (key = itemId) і тари (itemId_tareId)
  * Подія може мати closed: true (закрита для гостей).
  * Подія може мати prev: { id, name, ts, bal } знімок залишків минулого переобліку.
@@ -176,7 +176,7 @@ export class FirestoreRepo extends Repo {
         const tare: TarePreset[] = Array.isArray(x['tare'])
           ? x['tare'].filter((t: any) => t && typeof t.id === 'string' && Number.isFinite(t.g)).map((t: any) => ({ id: t.id, label: String(t.label ?? ''), g: Number(t.g), ph: t.ph === true }))
           : [];
-        list.push({ id, tare, density: Number.isFinite(x['density']) ? Number(x['density']) : undefined, tareId: typeof x['tareId'] === 'string' ? x['tareId'] : undefined, ph: x['ph'] === true });
+        list.push({ id, tare, density: Number.isFinite(x['density']) ? Number(x['density']) : undefined, tareId: typeof x['tareId'] === 'string' ? x['tareId'] : undefined, ph: x['ph'] === true, defQty: Number.isFinite(x['defQty']) && x['defQty'] > 0 ? Number(x['defQty']) : undefined });
       });
       cb(list);
     }, err);
@@ -185,6 +185,7 @@ export class FirestoreRepo extends Repo {
     const data: Record<string, unknown> = { tare: m.tare.map((t) => ({ id: t.id, label: t.label, g: t.g, ph: t.ph === true })), ph: m.ph === true };
     data['density'] = m.density ?? deleteField();
     data['tareId'] = m.tareId ?? deleteField();
+    data['defQty'] = m.defQty ?? deleteField();
     await setDoc(doc(this.db, 'itemMeta', String(m.id)), data, { merge: true });
   }
   async getPhoto(key: string) {

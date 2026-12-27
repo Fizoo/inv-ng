@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AuthService } from './auth.service';
+import { categoryDefaultQty } from './defaults';
 import { defaultDensity } from './density';
 import { resizeImage } from './image';
 import { Item, ItemMeta, TarePreset, Unsub } from './models';
@@ -32,6 +33,10 @@ export class ItemMetaService {
 
   meta(id: number): ItemMeta { return this.map().get(id) ?? { id, tare: [] }; }
   density(item: Item): number { return this.meta(item.id).density ?? defaultDensity(item); }
+  /** Порція за замовчуванням: своя або типова за категорією; null, якщо не задана */
+  defQty(item: Item): number | null { return this.meta(item.id).defQty ?? categoryDefaultQty(item) ?? null; }
+  hasOwnDefQty(id: number) { return this.meta(id).defQty !== undefined; }
+  setDefQty(id: number, defQty: number | undefined) { return this.save({ ...this.meta(id), defQty }); }
   hasOwnDensity(id: number) { return this.meta(id).density !== undefined; }
   /** Поточна тара: вибрана або перша в списку */
   activeTare(id: number): TarePreset | null {

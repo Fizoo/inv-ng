@@ -14,4 +14,4 @@ export type Unsub = () => void;
 /** Один варіант тари (порожньої пляшки) позиції. ph: є фото тари */
 export interface TarePreset { id: string; label: string; g: number; ph?: boolean }
 /** Додаткові дані позиції: густина, варіанти тари, фото. Фото лежать окремо й вантажаться за потреби. */
-export interface ItemMeta { id: number; density?: number; tare: TarePreset[]; tareId?: string; ph?: boolean }
+export interface ItemMeta { id: number; density?: number; tare: TarePreset[]; tareId?: string; ph?: boolean; defQty?: number }
