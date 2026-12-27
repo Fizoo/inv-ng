@@ -34,7 +34,7 @@ type Screen =
   | null;
 
 @Component({
-  selector: 'app-root',
+  selector: 'app-root' ,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     IconComponent,
