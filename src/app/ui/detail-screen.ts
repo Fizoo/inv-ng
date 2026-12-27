@@ -33,7 +33,7 @@ const QUICK: Record<string, string[]> = {
     .cfgrow.col { flex-direction: column; align-items: stretch; }
     .cfgbtns { display: flex; gap: 8px; align-items: center; }
     .cin { flex: 1; min-width: 0; height: 40px; border-radius: 12px; padding: 0 12px; font-size: 16px; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); color: inherit; }
-    .mini { height: 36px; padding: 0 12px; border-radius: 12px; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: var(--card); white-space: nowrap; }
+    .mini { height: 36px; padding: 0 12px ; border-radius: 12px; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: var(--card); white-space: nowrap; }
     .mini.red { color: var(--red); }
     :host ::ng-deep .quick .prevq { border-color: var(--green); color: var(--green); background: rgba(53, 227, 164, .08); }
     .withph :is(.card, .seg, .qty) { background-color: rgba(10, 16, 34, .5); backdrop-filter: blur(6px); }
