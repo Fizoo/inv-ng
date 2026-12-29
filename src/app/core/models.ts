@@ -14,4 +14,7 @@ export type Unsub = () => void;
 /** Один варіант тари (порожньої пляшки) позиції. ph: є фото тари */
 export interface TarePreset { id: string; label: string; g: number; ph?: boolean }
 /** Додаткові дані позиції: густина, варіанти тари, фото. Фото лежать окремо й вантажаться за потреби. */
+/** Коктейль-премікс, збережений у базі: перекриває вбудований з premix.ts за номером n або додає новий */
+export interface PremixDef { n: number; name: string; parts: { name: string; ml: number }[]; deleted?: boolean }
+
 export interface ItemMeta { id: number; density?: number; tare: TarePreset[]; tareId?: string; ph?: boolean; defQty?: number }

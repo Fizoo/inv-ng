@@ -1,22 +1,23 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, output, signal, untracked } from '@angular/core';
 import { ItemMetaService } from '../core/item-meta';
-import { Catalog } from '../core/catalog';
 import { CATEGORIES, packOf } from '../core/categories';
-import { PREMIX_ITEMS } from '../core/premix';
+import { PremixEditorComponent } from './premix-editor';
 import { EventPillComponent } from './event-pill';
-import { InventoryStore } from '../core/inventory.store';
-import { Item } from '../core/models';
 import { norm } from '../core/util';
 import { IconComponent } from './icon';
 import { CommitEvent, ItemRowComponent } from './item-row';
 import { PeersComponent } from './peers';
+import { InventoryStore } from '../core/inventory.store';
+import { Catalog } from '../core/catalog';
+import { PremixService } from '../core/premix.service';
+import { Item } from '../core/models';
 
 type Filter = string; // 'all' | 'unch' | ключ категорії
 
 @Component({
   selector: 'app-list-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent, ItemRowComponent, PeersComponent, EventPillComponent],
+  imports: [IconComponent, ItemRowComponent, PeersComponent, EventPillComponent, PremixEditorComponent],
   host: { class: 'page' },
   template: `
     <header class="top">
@@ -45,6 +46,9 @@ type Filter = string; // 'all' | 'unch' | ключ категорії
       </div>
     </div>
     <div class="scroll">
+      @if (filter() === 'cocktail' && !store.isGuest()) {
+        <button class="primary" (click)="newPm.set(true)"><app-icon n="plus" /> Новий коктейль</button>
+      }
       @if (filtered().length === 0) {
         <div class="empty">{{ q() ? 'Нічого не знайдено за «' + q() + '»' : 'У цьому фільтрі поки порожньо' }}</div>
         @if (q() && !store.isGuest()) {
@@ -58,6 +62,7 @@ type Filter = string; // 'all' | 'unch' | ключ категорії
         </div>
       }
     </div>
+    @if (newPm()) { <app-premix-editor [n]="null" (close)="newPm.set(false)" /> }
   `,
 })
 export class ListPageComponent {
@@ -72,12 +77,14 @@ export class ListPageComponent {
   protected readonly q = signal('');
   protected readonly filter = signal<Filter>('all');
   protected readonly packOf = packOf;
+  protected readonly premix = inject(PremixService);
+  protected readonly newPm = signal(false);
 
   /** Всі → категорії алкоголю з кількістю → Не змінені */
   protected readonly chips = computed(() => [
     { k: 'all', label: `Всі ${this.catalog.items().length}` },
     ...CATEGORIES.filter((c) => c.chip !== false).map((c) => ({ k: c.k as string, label: `${c.label} ${this.catalog.categoryCount().get(c.k) ?? 0}` })),
-    { k: 'cocktail', label: `Коктейлі ${PREMIX_ITEMS.length}` },
+    { k: 'cocktail', label: `Коктейлі ${this.premix.items().length}` },
     { k: 'unch', label: `Без змін ${this.catalog.items().length - this.store.movedCount()}` },
   ]);
 
@@ -87,7 +94,7 @@ export class ListPageComponent {
     const stats = this.store.stats();
     const cats = this.catalog.category();
     const names = this.catalog.names();
-    return (f === 'cocktail' ? PREMIX_ITEMS : this.catalog.items()).filter((it) => {
+    return (f === 'cocktail' ? this.premix.items() : this.catalog.items()).filter((it) => {
       if (f === 'unch' && stats.get(it.id)?.n) return false;
       if (f !== 'all' && f !== 'unch' && f !== 'cocktail' && cats.get(it.id) !== f) return false;
       const n = names.get(it.id) ?? '';

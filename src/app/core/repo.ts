@@ -1,4 +1,4 @@
-import { EventMeta, Item, ItemMeta, Member, Op, PrevSnap, Unsub } from './models';
+import { EventMeta, Item, ItemMeta, Member, Op, PremixDef, PrevSnap, Unsub } from './models';
 
 /**
  * Сховище даних. Дві реалізації:
@@ -29,6 +29,8 @@ export abstract class Repo {
   /** Закрити подію для гостей або відкрити знову */
   abstract setClosed(eventId: string, closed: boolean): Promise<void>;
   /** Густина й тара позицій (малі документи, вантажаться всі разом) */
+  abstract watchPremixes(cb: (p: PremixDef[]) => void, err: (e: unknown) => void): Unsub;
+  abstract savePremix(p: PremixDef): Promise<void>;
   abstract watchItemMeta(cb: (m: ItemMeta[]) => void, err: (e: unknown) => void): Unsub;
   abstract saveItemMeta(m: ItemMeta): Promise<void>;
   /** Фото (data URL, уже стиснуте): окремо від метаданих, щоб не вантажити їх усі одразу */

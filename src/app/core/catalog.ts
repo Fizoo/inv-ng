@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { CATEGORIES, catOf } from './categories';
 import { ITEMS } from './items';
-import { PREMIX_ITEMS } from './premix';
+import { PremixService } from './premix.service';
 import { Item, Unsub } from './models';
 import { Repo } from './repo';
 import { ToastService } from './toast.service';
@@ -14,12 +14,13 @@ export const UNITS = ['шт', 'л', 'кг', 'пак'] as const;
 export class Catalog {
   private readonly repo = inject(Repo);
   private readonly toast = inject(ToastService);
+  private readonly premix = inject(PremixService);
   private un: Unsub | null = null;
 
   readonly custom = signal<Item[]>([]);
   readonly items = computed(() => [...ITEMS, ...this.custom()]);
   /** Позиції плюс віртуальні премікси (вони є лише у фільтрі «Коктейлі») */
-  readonly all = computed(() => [...this.items(), ...PREMIX_ITEMS]);
+  readonly all = computed(() => [...this.items(), ...this.premix.items()]);
   readonly byId = computed(() => new Map(this.all().map((i) => [i.id, i])));
   readonly byName = computed(() => new Map(this.items().map((i) => [i.name, i])));
   readonly names = computed(() => new Map(this.all().map((i) => [i.id, norm(i.name)])));
@@ -31,6 +32,7 @@ export class Catalog {
   });
 
   start() {
+    this.premix.start();
     this.un?.();
     this.un = this.repo.watchItems(
       (list) => this.custom.set(list),
@@ -38,6 +40,7 @@ export class Catalog {
     );
   }
   stop() {
+    this.premix.stop();
     this.un?.();
     this.un = null;
     this.custom.set([]);
@@ -59,6 +62,7 @@ export class Catalog {
   }
 
   remove(id: number) {
+    this.custom.update((l) => l.filter((i) => i.id !== id)); // зникає зі списку одразу
     this.repo.deleteItem(id).catch((e) => { console.error(e); this.toast.show('Не вдалося видалити позицію', 'err'); });
   }
 }

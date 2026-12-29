@@ -6,7 +6,8 @@ import { computeStats } from './calc';
 import { OWNER_COLOR, newCode, pickColor } from './colors';
 import { Catalog } from './catalog';
 import { ItemMetaService } from './item-meta';
-import { PREMIX_BY_ID, partQty, premixParts } from './premix';
+import { partQty, premixParts } from './premix';
+import { PremixService } from './premix.service';
 import { validOp } from './local-repo';
 import { EventMeta, Item, Member, Op, OpType, PrevSnap, Unsub } from './models';
 import { Repo } from './repo';
@@ -61,7 +62,7 @@ export const InventoryStore = signalStore(
     const sortedMembers = computed(() => [...members()].sort((a, b) => a.joinedAt - b.joinedAt));
     return { activeEvent, latestEvent, isLatest, isClosed, readOnly, stats, premixOfGroup, prev, prevBal, movedCount, memberMap, multi, sortedMembers, isGuest: auth.isGuest, myUid: auth.uid };
   }),
-  withMethods((store, repo = inject(Repo), toast = inject(ToastService), auth = inject(AuthService), catalog = inject(Catalog), meta = inject(ItemMetaService)) => {
+  withMethods((store, repo = inject(Repo), toast = inject(ToastService), auth = inject(AuthService), catalog = inject(Catalog), meta = inject(ItemMetaService), premixes = inject(PremixService)) => {
     let unEvents: Unsub | null = null;
     let unOps: Unsub | null = null;
     let unMembers: Unsub | null = null;
@@ -149,10 +150,10 @@ export const InventoryStore = signalStore(
 
     /** Премікс: одна «головна» операція (для підсумку по преміксу) і операції по кожному інгредієнту */
     const commitPremix = (evId: string, item: Item, type: OpType, qty: number) => {
-      const pm = PREMIX_BY_ID.get(item.id);
+      const pm = premixes.byId().get(item.id);
       if (!pm) return;
       const { parts, missing, total } = premixParts(pm, catalog.byName());
-      if (missing.length) { toast.show(`Немає в списку: ${missing.join(', ')}. Перевірте premix.ts`, 'err'); return; }
+      if (missing.length) { toast.show(`Немає в списку: ${missing.join(', ')}. Відкрийте коктейль і виправте рецепт`, 'err'); return; }
       const pg = uid();
       const ts = Date.now();
       const by = auth.uid() || undefined;

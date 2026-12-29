@@ -1,11 +1,12 @@
 import { Injectable } from '@angular/core';
-import { EventMeta, Item, ItemMeta, Member, Op, PrevSnap, Unsub } from './models';
+import { EventMeta, Item, ItemMeta, Member, Op, PremixDef, PrevSnap, Unsub } from './models';
 import { Repo } from './repo';
 
 const EV = 'inv2:events';
 const OPS = (id: string) => `inv2:ops:${id}`;
 const ITEMS_KEY = 'inv2:items';
 const META_KEY = 'inv2:imeta';
+const PM_KEY = 'inv2:premixes';
 const PHOTO = (k: string) => `inv2:photo:${k}`;
 
 export const validOp = (o: any): o is Op =>
@@ -89,6 +90,15 @@ export class LocalRepo extends Repo {
   async setClosed(eventId: string, closed: boolean) {
     this.wr(EV, this.events().map((e) => (e.id === eventId ? { ...e, closed } : e)));
   }
+
+  private pms() { return this.rd<Record<string, PremixDef>>(PM_KEY, {}); }
+  watchPremixes(cb: (p: PremixDef[]) => void): Unsub {
+    const f = () => cb(Object.values(this.pms()));
+    this.listeners.add(f);
+    queueMicrotask(f);
+    return () => this.listeners.delete(f);
+  }
+  async savePremix(p: PremixDef) { this.wr(PM_KEY, { ...this.pms(), [p.n]: p }); }
 
   private metas() { return this.rd<Record<string, ItemMeta>>(META_KEY, {}); }
   watchItemMeta(cb: (m: ItemMeta[]) => void): Unsub {

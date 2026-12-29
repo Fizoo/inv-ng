@@ -1,15 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { Catalog } from '../core/catalog';
 import { ItemMetaService } from '../core/item-meta';
-import { PREMIX_BY_ID, premixParts } from '../core/premix';
-import { InventoryStore } from '../core/inventory.store';
-import { Item, OpType } from '../core/models';
+import { PremixEditorComponent } from './premix-editor';
 import { parseQty, round3 } from '../core/util';
 import { categoryDefaultQty } from '../core/defaults';
 import { IconComponent } from './icon';
 import { FdPipe, FtPipe, NumPipe } from './pipes';
 import { TareSettingsComponent } from './tare-settings';
 import { WeighAddComponent } from './weigh-add';
+import { InventoryStore } from '../core/inventory.store';
+import { PremixService } from '../core/premix.service';
+import { Catalog } from '../core/catalog';
+import { Item, OpType } from '../core/models';
+import { premixParts } from '../core/premix';
 
 const QUICK: Record<string, string[]> = {
   'л': ['0,15', '0,7', '0,75', '1'],
@@ -21,11 +23,11 @@ const QUICK: Record<string, string[]> = {
 @Component({
   selector: 'app-detail-screen',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent, NumPipe, FdPipe, FtPipe, WeighAddComponent, TareSettingsComponent],
+  imports: [IconComponent, NumPipe, FdPipe, FtPipe, WeighAddComponent, TareSettingsComponent, PremixEditorComponent],
   host: { class: 'screen' },
   styles: `
     .bgwrap { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-    .bgph { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(2px) saturate(1.3) brightness(1.1); opacity: 1; }
+    .bgph { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(8px) saturate(1.3) brightness(1.1); opacity: 1; }
     .bgshade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4, 5, 13, 0) 0%, rgba(4, 5, 13, .35) 45%, rgba(4, 5, 13, .85) 100%); }
     .gearon { color: var(--blue); box-shadow: 0 0 12px rgba(124, 108, 255, .45); }
     .cfgcard { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
@@ -36,6 +38,7 @@ const QUICK: Record<string, string[]> = {
     .cin { flex: 1; min-width: 0; height: 40px; border-radius: 12px; padding: 0 12px; font-size: 16px; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); color: inherit; }
     .mini { height: 36px; padding: 0 12px; border-radius: 12px; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: var(--card); white-space: nowrap; }
     .mini.red { color: var(--red); }
+    .mini.red.sure { border-color: var(--red); background: rgba(255, 92, 124, .12); }
     :host ::ng-deep .quick .prevq { border-color: var(--green); color: var(--green); background: rgba(53, 227, 164, .08); }
     .withph :is(.card, .seg, .qty) { background-color: rgba(10, 16, 34, .5); backdrop-filter: blur(6px); }
   `,
@@ -44,7 +47,7 @@ const QUICK: Record<string, string[]> = {
     <header class="top slim">
       <button class="icon" (click)="back.emit()" aria-label="Назад"><app-icon n="back" [s]="22" /></button>
       <div class="ttl"><h1 class="h2">{{ item().name }}</h1><p>Одиниця виміру: {{ item().unit }}@if (tareTxt()) { · {{ tareTxt() }} }</p></div>
-      @if (!store.isGuest() && item().id > 0) {
+      @if (!store.isGuest() && item().id !== 0) {
         <button class="icon" [class.gearon]="cfg()" (click)="toggleCfg()" aria-label="Налаштування позиції" title="Налаштування позиції">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
@@ -56,6 +59,13 @@ const QUICK: Record<string, string[]> = {
         <strong [class.neg]="stat().bal < 0">{{ stat().bal | num }} <small>{{ item().unit }}</small></strong>
         <em>додано {{ stat().add | num }} · списано {{ stat().sub | num }}</em>
       </div>
+      @if (cfg() && !store.isGuest() && item().id < 0) {
+        <div class="card cfgcard">
+          <h3 class="sec" style="margin:0">Налаштування коктейлю</h3>
+          <small>Склад і пропорції преміксу. Зміни одразу бачать усі пристрої.</small>
+          <button class="mini" style="align-self:flex-start" (click)="editPm.set(true)">Редагувати рецепт</button>
+        </div>
+      }
       @if (cfg() && !store.isGuest() && item().id > 0) {
         <div class="card cfgcard">
           <h3 class="sec" style="margin:0">Налаштування позиції</h3>
@@ -79,6 +89,12 @@ const QUICK: Record<string, string[]> = {
             </div>
           }
           @if (weighable()) { <app-tare-settings [item]="item()" /> }
+          @if (isCustom()) {
+            <div class="cfgrow col">
+              <button class="mini red" [class.sure]="rmSure()" (click)="rm()" (blur)="rmSure.set(false)">{{ rmSure() ? 'Точно видалити позицію?' : 'Видалити позицію' }}</button>
+              <small>Позиція зникне зі списку й зі звітів. Видалити можна лише додані вами позиції.</small>
+            </div>
+          }
         </div>
       }
       @if (store.prev(); as p) {
@@ -138,12 +154,8 @@ const QUICK: Record<string, string[]> = {
           }
         </ul>
       }
-      @if (isCustom() && !store.isGuest()) {
-        <button class="btn ghostb rm" [class.sure]="rmSure()" (click)="rm()" (blur)="rmSure.set(false)">
-          {{ rmSure() ? 'Точно видалити позицію?' : 'Видалити цю позицію зі списку' }}
-        </button>
-      }
     </div>
+    @if (editPm()) { <app-premix-editor [n]="-item().id" (close)="editPm.set(false)" (saved)="onPmSaved($event)" /> }
   `,
 })
 export class DetailScreenComponent {
@@ -152,6 +164,8 @@ export class DetailScreenComponent {
   readonly back = output<void>();
 
   private readonly catalog = inject(Catalog);
+  protected readonly premix = inject(PremixService);
+  protected readonly editPm = signal(false);
   private static readonly NONE: Item = { id: 0, code: null, name: '', unit: 'шт' };
   protected readonly item = computed(() => this.catalog.byId().get(this.itemId()) ?? DetailScreenComponent.NONE);
   protected readonly stat = computed(() => this.store.stats().get(this.itemId()) ?? { add: 0, sub: 0, bal: 0, n: 0 });
@@ -159,14 +173,14 @@ export class DetailScreenComponent {
   protected readonly diff = computed(() => Math.round((this.stat().bal - this.prevVal()) * 1000) / 1000);
   /** Для преміксу: з чого він складається (на 1 л) */
   protected readonly comp = computed(() => {
-    const pm = PREMIX_BY_ID.get(this.itemId());
+    const pm = this.premix.byId().get(this.itemId());
     return pm ? premixParts(pm, this.catalog.byName()) : null;
   });
   protected readonly isCustom = computed(() => this.catalog.isCustom(this.itemId()));
   protected readonly rmSure = signal(false);
   protected readonly meta = inject(ItemMetaService);
-  /** Вагу можна міряти для позицій у літрах і кілограмах */
-  protected readonly weighable = computed(() => this.item().id > 0 && (this.item().unit === 'л' || this.item().unit === 'кг'));
+  /** Вага, тара й густина лише для позицій у літрах (кг, шт та премікси без них) */
+  protected readonly weighable = computed(() => this.item().id > 0 && this.item().unit === 'л');
   protected readonly hasPhoto = computed(() => this.meta.meta(this.itemId()).ph === true);
   protected readonly bg = computed(() => this.meta.photo(String(this.itemId()), this.hasPhoto()));
   protected readonly tareTxt = computed(() => {
@@ -222,6 +236,7 @@ export class DetailScreenComponent {
     this.v.set('');
     this.bad.set(false);
   }
+  protected onPmSaved(n: number) { if (n === -1) this.back.emit(); }
   protected rm() {
     if (!this.rmSure()) { this.rmSure.set(true); return; }
     const id = this.itemId();

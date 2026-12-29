@@ -6,7 +6,7 @@ import {
 import { AuthService } from './auth.service';
 import { fbApp } from './firebase';
 import { validOp } from './local-repo';
-import { EventMeta, Item, ItemMeta, Member, Op, PrevSnap, TarePreset, Unsub } from './models';
+import { EventMeta, Item, ItemMeta, Member, Op, PremixDef, PrevSnap, TarePreset, Unsub } from './models';
 import { Repo } from './repo';
 
 /**
@@ -165,6 +165,25 @@ export class FirestoreRepo extends Repo {
     await setDoc(doc(this.db, 'events', eventId), { prev: prev ?? deleteField() }, { merge: true });
   }
   async setClosed(eventId: string, closed: boolean) { await setDoc(doc(this.db, 'events', eventId), { closed }, { merge: true }); }
+
+  watchPremixes(cb: (p: PremixDef[]) => void, err: (e: unknown) => void): Unsub {
+    return onSnapshot(collection(this.db, 'premixes'), (snap) => {
+      const list: PremixDef[] = [];
+      snap.docs.forEach((d) => {
+        const x = d.data();
+        const n = Number(d.id);
+        if (!Number.isFinite(n) || n <= 0 || typeof x['name'] !== 'string') return;
+        const parts = Array.isArray(x['parts'])
+          ? x['parts'].filter((t: any) => t && typeof t.name === 'string' && Number.isFinite(t.ml) && t.ml > 0).map((t: any) => ({ name: t.name, ml: Number(t.ml) }))
+          : [];
+        list.push({ n, name: x['name'], parts, deleted: x['deleted'] === true });
+      });
+      cb(list);
+    }, err);
+  }
+  async savePremix(p: PremixDef) {
+    await setDoc(doc(this.db, 'premixes', String(p.n)), { name: p.name, parts: p.parts.map((x) => ({ name: x.name, ml: x.ml })), deleted: p.deleted === true, ts: Date.now() });
+  }
 
   watchItemMeta(cb: (m: ItemMeta[]) => void, err: (e: unknown) => void): Unsub {
     return onSnapshot(collection(this.db, 'itemMeta'), (snap) => {

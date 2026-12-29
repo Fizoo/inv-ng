@@ -1,34 +1,34 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import { Item, OpType } from '../core/models';
 import { parseQty, round3 } from '../core/util';
 import { IconComponent } from './icon';
 import { NumPipe } from './pipes';
+import { Item, OpType } from '../core/models';
 
 export interface CommitEvent { item: Item; type: OpType; qty: number }
 
-/** Один рядок списку: назва + одиниця, «−» зі списанням, «+» з додаванням, залишок. */
+/** Один рядок списку: назва + одиниця, поле з кнопкою «+» (додати) і справа поточний залишок. Списувати можна в деталях позиції. */
 @Component({
   selector: 'app-item-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [IconComponent, NumPipe],
   host: { class: 'row' },
+  styles: `
+    .grp.add { flex: 1 1 0; min-width: 0; max-width: 230px; }
+    .grp.add .qin { flex: 1 1 auto; width: auto; }
+    .grp.add .qb { width: 60px; color: #fff; background: linear-gradient(135deg, #22d89a 0%, #1fa6d6 55%, #6b5cff 100%); box-shadow: inset 0 0 10px rgba(255, 255, 255, .15); }
+    .grp.add .qb:active { filter: brightness(1.25); }
+  `,
   template: `
     <button class="rowhead" (click)="open.emit(item().id)" [attr.aria-label]="'Відкрити ' + item().name">
       <span class="nm">{{ item().name }}</span>
       <span class="un">{{ item().unit }}</span>
     </button>
     <div class="ctrl">
-      <div class="grp sub" [class.bad]="bad() === 'sub'">
-        <button class="qb" (click)="go('sub')" [attr.aria-label]="'Списати ' + item().name"><app-icon n="minus" [s]="18" [w]="2.4" /></button>
-        <input class="qin" inputmode="decimal" enterkeyhint="done" autocomplete="off" [placeholder]="ph()"
-          [value]="s()" (input)="type('sub', $event)" (focus)="sel($event)" (keydown.enter)="go('sub')"
-          [attr.aria-label]="'Кількість списання, ' + item().unit" />
-      </div>
       <div class="grp add" [class.bad]="bad() === 'add'">
-        <button class="qb" (click)="go('add')" [attr.aria-label]="'Додати ' + item().name"><app-icon n="plus" [s]="18" [w]="2.4" /></button>
         <input class="qin" inputmode="decimal" enterkeyhint="done" autocomplete="off" [placeholder]="ph()"
           [value]="a()" (input)="type('add', $event)" (focus)="sel($event)" (keydown.enter)="go('add')"
           [attr.aria-label]="'Кількість додавання, ' + item().unit" />
+        <button class="qb" (click)="go('add')" [attr.aria-label]="'Додати ' + item().name"><app-icon n="plus" [s]="22" [w]="2.6" /></button>
       </div>
       <button class="bal" [class.neg]="bal() < 0" [class.zero]="bal() === 0" (click)="open.emit(item().id)"
         [attr.aria-label]="'Залишок ' + (bal() | num) + ' ' + item().unit">
